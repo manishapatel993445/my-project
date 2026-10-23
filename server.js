@@ -43,7 +43,8 @@ const CITIES = [
   "bangalore","chandigarh","chennai","coimbatore","daman","dehradun","delhi",
   "ghaziabad","goa","gurgaon","guwahati","hyderabad","indore","jaipur","jalandhar",
   "jodhpur","kanpur","kolkata","lucknow","ludhiana","manali","mohali","mumbai",
-  "noida","panchkula","pune","raipur","rishikesh","surat","udaipur","zirakpur"
+  "nagpur","nashik","noida","panchkula","patna","pune","raipur","rajkot","ranchi",
+  "rishikesh","surat","udaipur","vadodara","varanasi","visakhapatnam","zirakpur"
 ];
 
 /* ---------- Localities Map (Locanto / Skokka Style Local SEO) ---------- */
@@ -79,13 +80,21 @@ const CITY_LOCALITIES = {
   manali: ["Mall Road", "Old Manali", "Aleo", "Vashisht", "Solang Valley", "Hadimba Road", "Rangri", "Prini"],
   mohali: ["Phase 7", "Phase 3B2", "Phase 5", "Sector 70", "Sector 82", "Aerocity Mohali", "Kharar", "Sector 68", "Phase 9", "Phase 11"],
   mumbai: ["Andheri", "Bandra", "Juhu", "Colaba", "Borivali", "Dadar", "Thane", "Navi Mumbai", "Powai", "Goregaon", "Malad", "Worli", "Santacruz", "Ghatkopar", "Kandivali"],
+  nagpur: ["Dharampeth", "Ramdaspeth", "Sadar", "Sitabuldi", "Civil Lines", "Manish Nagar", "Pratap Nagar", "Wardha Road", "Hingna Road"],
+  nashik: ["College Road", "Gangapur Road", "Indira Nagar", "Panchavati", "Satpur", "Ambad", "Pathardi Phata", "Dwarka", "Nashik Road"],
   noida: ["Sector 18", "Sector 62", "Sector 137", "Sector 76", "Greater Noida", "Noida Extension", "Sector 50", "Sector 15", "Sector 128", "Sector 104"],
   panchkula: ["Sector 5", "Sector 20", "Sector 11", "Sector 14", "MDC Sector 4", "Sector 8", "Sector 21", "Pinjore"],
+  patna: ["Boring Road", "Kankarbagh", "Bailey Road", "Fraser Road", "Danapur", "Rajendra Nagar", "Patliputra", "Anisabad", "Ashok Rajpath"],
   pune: ["Viman Nagar", "Hinjewadi", "Baner", "Koregaon Park", "Wakad", "Kothrud", "Kalyani Nagar", "Hadapsar", "Magarpatta", "Aundh", "Shivajinagar", "Pimple Saudagar"],
   raipur: ["Shankar Nagar", "Telibandha", "Pandri", "Tatibandh", "VIP Road", "Civil Lines", "Devendra Nagar", "Pachpedi Naka"],
+  rajkot: ["Kalawad Road", "Yagnik Road", "University Road", "150 Feet Ring Road", "Astron Chowk", "Kotecha Chowk", "Madhapar"],
+  ranchi: ["Lalpur", "Morabadi", "Doranda", "Hinoo", "Harmu", "Kanke Road", "Ratu Road", "Bariatu", "Main Road Ranchi"],
   rishikesh: ["Tapovan", "Laxman Jhula", "Ram Jhula", "Muni Ki Reti", "Bairaj Road", "Dhalwala", "Awas Vikas"],
   surat: ["Vesu", "Piplod", "Adajan", "Citylight", "Varachha", "Ghod Dod Road", "Ring Road", "Pal", "Katargam"],
   udaipur: ["Sukher", "Fatehsagar", "Panchwati", "Hiran Magri", "Saheli Nagar", "City Palace Road", "Goverdhan Vilas", "Bhubneshwar"],
+  vadodara: ["Alkapuri", "Gotri", "Vasna Road", "Akota", "Manjalpur", "Karelibaug", "Sayajigunj", "Fatehgunj", "Waghodia Road"],
+  varanasi: ["Cantonment", "Assi Ghat", "Godowlia", "Sigra", "Lanka", "Shivpur", "Bhelupur", "Mahmoorganj", "Orderly Bazaar"],
+  visakhapatnam: ["MVP Colony", "Siripuram", "Gajuwaka", "Dwaraka Nagar", "Madhurawada", "Rushikonda", "Seethammadhara", "Beach Road"],
   zirakpur: ["VIP Road", "Dhakoli", "Baltana", "High Ground", "Patiala Road", "Lohgarh", "Nagla Road"]
 };
 
@@ -216,6 +225,13 @@ function buildCityHtml(citySlug) {
           "price": "2999",
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock"
+        },
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": "4.9",
+          "bestRating": "5",
+          "worstRating": "1",
+          "ratingCount": "248"
         }
       },
       {
@@ -305,8 +321,25 @@ function buildCityHtml(citySlug) {
 
   html = html.replace("</head>", headInject + "\n</head>");
 
-  // 2. Pre-render Hero & Trust Banner
-  html = html.replace(/<h1 id="cityTitle">.*?<\/h1>/is, `<h1 id="cityTitle">${cityPretty} Escorts Service</h1>`);
+  // 2. Pre-render Hero, Breadcrumbs, Freshness Badge & Trust Banner
+  const currentMonthYear = new Date().toLocaleString("en-US", { month: "long", year: "numeric" });
+  const breadcrumbTrailHtml = `
+    <nav class="breadcrumb-trail" aria-label="Breadcrumb" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#d4af37;margin-bottom:12px;background:rgba(0,0,0,0.5);padding:5px 14px;border-radius:20px;border:1px solid rgba(212,175,55,0.3);">
+      <a href="/" style="color:#eee;text-decoration:none;">Home</a>
+      <span style="color:#888;">&rsaquo;</span>
+      <a href="/#cities" style="color:#bbb;text-decoration:none;">Cities</a>
+      <span style="color:#888;">&rsaquo;</span>
+      <span style="color:#d4af37;font-weight:600;">${cityPretty}</span>
+    </nav>
+  `;
+  const freshnessBadgeHtml = `
+    <div class="freshness-badge" style="display:inline-flex;align-items:center;gap:7px;background:rgba(212,175,55,0.12);border:1px solid #d4af37;padding:5px 14px;border-radius:20px;font-size:12px;color:#d4af37;margin-bottom:14px;box-shadow:0 0 10px rgba(212,175,55,0.2);">
+      <span style="display:inline-block;width:8px;height:8px;background:#00e676;border-radius:50%;box-shadow:0 0 6px #00e676;"></span>
+      <span>100% Verified Profiles &bull; Active in ${cityPretty} (${currentMonthYear})</span>
+    </div>
+  `;
+
+  html = html.replace(/<h1 id="cityTitle">.*?<\/h1>/is, `${breadcrumbTrailHtml}<br>${freshnessBadgeHtml}<h1 id="cityTitle">${cityPretty} Escorts Service</h1>`);
   html = html.replace(/<p id="cityHeroSub">.*?<\/p>/is, `<p id="cityHeroSub">Independent Verified Call Girls in ${cityPretty} — 100% Genuine Profiles &amp; No Advance Payment.</p>`);
   html = html.replace(/<h2 id="profilesHeading">.*?<\/h2>/is, `<h2 id="profilesHeading">Verified Call Girls in ${cityPretty}</h2>`);
 

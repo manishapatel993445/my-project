@@ -11,7 +11,8 @@ const CITIES = [
   "bangalore","chandigarh","chennai","coimbatore","daman","dehradun","delhi",
   "ghaziabad","goa","gurgaon","guwahati","hyderabad","indore","jaipur","jalandhar",
   "jodhpur","kanpur","kolkata","lucknow","ludhiana","manali","mohali","mumbai",
-  "noida","panchkula","pune","raipur","rishikesh","surat","udaipur","zirakpur"
+  "nagpur","nashik","noida","panchkula","patna","pune","raipur","rajkot","ranchi",
+  "rishikesh","surat","udaipur","vadodara","varanasi","visakhapatnam","zirakpur"
 ];
 
 async function getAccessToken() {
