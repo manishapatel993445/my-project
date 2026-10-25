@@ -69,8 +69,8 @@ function renderProfiles(profiles) {
         <span>${esc(p.price)}</span>
       </div>
       <div class="card-hover">
-        <a href="https://wa.me/919934873293${WA_MSG}" target="_blank" class="book-btn whatsapp">Book Now</a>
-        <a href="tel:+919934873293" class="call-btn call">Call</a>
+        <a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="book-btn whatsapp">Book Now</a>
+        <a href="tel:+918828026140" class="call-btn call">Call</a>
       </div>
     </div>`;
   });
@@ -102,9 +102,9 @@ function renderPriceTable(packages) {
 
   html += `<tr>
     <td></td>
-    <td><a href="https://wa.me/919934873293${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
-    <td><a href="https://wa.me/919934873293${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
-    <td><a href="https://wa.me/919934873293${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
+    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
+    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
+    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
   </tr></tbody></table></div>`;
 
   container.innerHTML = html;
@@ -112,12 +112,12 @@ function renderPriceTable(packages) {
 
 // ========= APPLY SETTINGS (phone numbers) =========
 function applySettings(settings) {
-  const waNum    = settings.mainWa || "919934873293";
-  const callNum  = settings.mainCall || "919934873293";
+  const waNum    = settings.mainWa || "918828026140";
+  const callNum  = settings.mainCall || "918828026140";
   const waHref   = `https://wa.me/${waNum}${WA_MSG}`;
   const callHref = `tel:+${callNum.replace(/[\s-]/g, "")}`;
-  document.querySelectorAll(".whatsapp, .bookNowBtn").forEach(btn => { btn.href = waHref; });
-  document.querySelectorAll(".call").forEach(btn => { btn.href = callHref; });
+  document.querySelectorAll(".whatsapp, .bookNowBtn, .book-btn").forEach(btn => { btn.href = waHref; });
+  document.querySelectorAll(".call, .call-btn").forEach(btn => { btn.href = callHref; });
 }
 
 // ========= RUN =========

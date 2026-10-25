@@ -37,6 +37,16 @@ function writeData(obj) {
   _cityCache.clear();
 }
 
+function getContactSettings() {
+  const data = readData();
+  const s = data.settings || {};
+  let wa = (process.env.MAIN_WA || s.mainWa || "918828026140").trim();
+  let call = (process.env.MAIN_CALL || s.mainCall || wa).trim();
+  if (wa.replace(/\D/g, "").length === 10) wa = "91" + wa.replace(/\D/g, "");
+  if (call.replace(/\D/g, "").length === 10) call = "91" + call.replace(/\D/g, "");
+  return { mainWa: wa, mainCall: call };
+}
+
 /* ---------- City list (for sitemap + routing) ---------- */
 const CITIES = [
   "agra","ahmedabad","ajmer","aligarh","amritsar","andheri","bhopal","bhubaneswar",
@@ -163,8 +173,9 @@ function buildCityHtml(citySlug) {
 
   const cityPretty = city.split(/[\s-]+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   const data       = readData();
-  const phone      = (data.settings && data.settings.mainCall) ? data.settings.mainCall : "919934873293";
-  const wa         = (data.settings && data.settings.mainWa)   ? data.settings.mainWa   : "919934873293";
+  const settings   = getContactSettings();
+  const phone      = settings.mainCall;
+  const wa         = settings.mainWa;
   const canonical  = `https://aaroti.com/call-girls-in-${city.replace(/\s+/g, "-")}`;
   const waMsg      = "?text=Hi%2C%20Aaroti%20Services";
 
@@ -605,8 +616,9 @@ function buildIndexHtml() {
   if (!_indexTpl) _indexTpl = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
   let html = _indexTpl;
   const data = readData();
-  const phone = (data.settings && data.settings.mainCall) ? data.settings.mainCall : "919934873293";
-  const wa    = (data.settings && data.settings.mainWa)   ? data.settings.mainWa   : "919934873293";
+  const settings = getContactSettings();
+  const phone = settings.mainCall;
+  const wa    = settings.mainWa;
   const waMsg = "?text=Hi%2C%20Aaroti%20Services";
 
   const allProfiles = data.profiles || [];
@@ -711,7 +723,8 @@ app.get("/api/health", (req, res) => res.json({ ok: true }));
 
 /* All public data in one call */
 app.get("/api/data", (req, res) => {
-  res.json(readData());
+  const d = readData();
+  res.json({ ...d, settings: getContactSettings() });
 });
 
 /* Admin login */
@@ -815,7 +828,7 @@ app.put("/api/settings", requireAuth, (req, res) => {
   if (s.mainCall && s.mainCall.replace(/\D/g,"").length === 10) s.mainCall = "91" + s.mainCall.replace(/\D/g,"");
   data.settings = { ...data.settings, ...s };
   writeData(data);
-  res.json({ ok: true, settings: data.settings });
+  res.json({ ok: true, settings: getContactSettings() });
 });
 
 /* ---------- Specific route for /login ---------- */
