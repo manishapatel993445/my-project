@@ -113,7 +113,9 @@ async function main() {
     'https://aaroti.com/call-girls-in-goa',
     'https://aaroti.com/call-girls-in-kolkata',
     'https://aaroti.com/call-girls-in-jaipur',
-    'https://aaroti.com/call-girls-in-chandigarh'
+    'https://aaroti.com/call-girls-in-chandigarh',
+    'https://aaroti.com/call-girls-in-ranchi',
+    'https://aaroti.com/call-girls-in-patna'
   ];
 
   console.log('🔍 Inspecting Top 10 Priority City Pages in Google Index:');
