@@ -629,10 +629,6 @@ font-size:15px;
 max-height:220px;
 }
 
-.faq-item.active .faq-icon{
-content:"−";
-}
-
 /* ===== BLOCK 4 : Attraction Banner ===== */
 .attraction-section{
 padding:55px 14px;

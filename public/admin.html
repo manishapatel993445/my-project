@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
 <title>Admin — Aaroti Escorts</title>
 <link rel="icon" type="image/png" href="/images/icon.png">
 <style>
@@ -285,6 +286,19 @@ hr{border:1px solid #1e1e1e;margin:28px 0;}
 <script>
 let siteData = { profiles: [], packages: [], settings: {} };
 
+function esc(s) {
+  const d = document.createElement("div");
+  d.textContent = String(s == null ? "" : s);
+  return d.innerHTML;
+}
+
+function safeUrl(u) {
+  const s = String(u || "").trim();
+  if (/^(https?:\/\/|\/)/i.test(s)) return s;
+  if (/^[a-zA-Z0-9._\-/]+(\?[a-zA-Z0-9=&._\-]*)?$/.test(s) && !s.includes("..")) return s;
+  return "";
+}
+
 /* =========================================================
    VIEW SWITCHING
    ========================================================= */
@@ -404,6 +418,9 @@ async function addProfile() {
     renderProfiles();
     document.getElementById("photo").value = "";
     randomizeForm();
+  } else {
+    const d = await r.json().catch(() => ({}));
+    alert(d.error || "Failed to add profile.");
   }
 }
 
@@ -412,6 +429,7 @@ async function deleteProfile(id) {
   const r = await fetch(`/api/profiles/${id}`, { method: "DELETE", credentials: "include" });
   if (r.status === 401) { showLogin(); return; }
   if (r.ok) { siteData.profiles = siteData.profiles.filter(p => p.id !== id); renderProfiles(); }
+  else { alert("Failed to delete profile."); }
 }
 
 function renderProfiles() {
@@ -419,18 +437,20 @@ function renderProfiles() {
   if (!siteData.profiles.length) { box.innerHTML = `<p style="color:#666;text-align:center;">No profiles yet.</p>`; return; }
   box.innerHTML = "";
   siteData.profiles.forEach(p => {
+    const imgSrc = safeUrl(p.photo);
+    const id = Number(p.id);
     box.innerHTML += `
-    <div class="item" id="item-${p.id}">
+    <div class="item" id="item-${id}">
       <div style="display:flex;align-items:center;gap:12px;flex:1;">
-        <img src="${p.photo || ''}" onerror="this.style.display='none'">
+        ${imgSrc ? `<img src="${esc(imgSrc)}" alt="${esc(p.name)}" onerror="this.style.display='none'">` : ""}
         <div>
-          <b>${p.name}</b><br>
-          <span style="color:#aaa;font-size:14px;">${p.city} — ${p.age}y — ${p.price}</span>
+          <b>${esc(p.name)}</b><br>
+          <span style="color:#aaa;font-size:14px;">${esc(p.city)} — ${esc(p.age)}y — ${esc(p.price)}</span>
         </div>
       </div>
       <div style="display:flex;gap:8px;">
-        <button class="edit-btn" onclick="editProfile(${p.id})">Edit</button>
-        <button class="red-btn" onclick="deleteProfile(${p.id})">Delete</button>
+        <button class="edit-btn" onclick="editProfile(${id})">Edit</button>
+        <button class="red-btn" onclick="deleteProfile(${id})">Delete</button>
       </div>
     </div>`;
   });
@@ -474,6 +494,9 @@ async function saveEdit(id) {
     const idx = siteData.profiles.findIndex(p => p.id === id);
     siteData.profiles[idx] = d.profile;
     renderProfiles();
+  } else {
+    const d = await r.json().catch(() => ({}));
+    alert(d.error || "Failed to update profile.");
   }
 }
 
@@ -498,6 +521,9 @@ async function addPackage() {
     siteData.packages.push(d.pkg);
     renderPackages();
     ["cat","h2","h6","night"].forEach(id => document.getElementById(id).value = "");
+  } else {
+    const d = await r.json().catch(() => ({}));
+    alert(d.error || "Failed to add package.");
   }
 }
 
@@ -506,6 +532,7 @@ async function deletePackage(id) {
   const r = await fetch(`/api/packages/${id}`, { method: "DELETE", credentials: "include" });
   if (r.status === 401) { showLogin(); return; }
   if (r.ok) { siteData.packages = siteData.packages.filter(p => p.id !== id); renderPackages(); }
+  else { alert("Failed to delete package."); }
 }
 
 function renderPackages() {
@@ -513,13 +540,14 @@ function renderPackages() {
   if (!siteData.packages.length) { box.innerHTML = `<p style="color:#666;text-align:center;">No packages yet.</p>`; return; }
   box.innerHTML = "";
   siteData.packages.forEach(p => {
+    const id = Number(p.id);
     box.innerHTML += `
     <div class="item">
       <div>
-        <b>${p.category}</b><br>
-        <span style="color:#aaa;font-size:14px;">2h: ${p.h2} | 6h: ${p.h6} | Night: ${p.night}</span>
+        <b>${esc(p.category)}</b><br>
+        <span style="color:#aaa;font-size:14px;">2h: ${esc(p.h2)} | 6h: ${esc(p.h6)} | Night: ${esc(p.night)}</span>
       </div>
-      <button class="red-btn" onclick="deletePackage(${p.id})">Delete</button>
+      <button class="red-btn" onclick="deletePackage(${id})">Delete</button>
     </div>`;
   });
 }
@@ -545,11 +573,14 @@ async function saveSettings() {
   const msg = document.getElementById("settingsMsg");
   msg.style.display = "block";
   if (r.ok) {
-    siteData.settings = settings;
+    const d = await r.json();
+    siteData.settings = d.settings || settings;
+    loadSettingsForm();
     msg.textContent = "✅ Contact numbers saved successfully!";
     msg.className   = "status-msg ok";
   } else {
-    msg.textContent = "❌ Failed to save.";
+    const d = await r.json().catch(() => ({}));
+    msg.textContent = "❌ " + (d.error || "Failed to save.");
     msg.className   = "status-msg err";
     if (r.status === 401) showLogin();
   }

@@ -253,11 +253,19 @@ async function loadCity() {
   }
 }
 
+function safeUrl(u) {
+  const s = String(u || "").trim();
+  if (/^(https?:\/\/|\/)/i.test(s)) return s;
+  if (/^[a-zA-Z0-9._\-/]+(\?[a-zA-Z0-9=&._\-]*)?$/.test(s) && !s.includes("..")) return s;
+  return "";
+}
 function mediaTag(url, alt) {
-  if (/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(url)) {
-    return `<video src="${url}" class="card-media" autoplay loop muted playsinline></video>`;
+  const safe = safeUrl(url);
+  if (!safe) return "";
+  if (/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(safe)) {
+    return `<video src="${esc(safe)}" class="card-media" autoplay loop muted playsinline></video>`;
   }
-  return `<img src="${url}" alt="${alt}" class="card-media">`;
+  return `<img src="${esc(safe)}" alt="${esc(alt)}" class="card-media" loading="lazy" decoding="async">`;
 }
 
 function renderCityProfiles(profiles) {
@@ -287,7 +295,7 @@ function renderCityProfiles(profiles) {
         <span>${esc(p.price)}</span>
       </div>
       <div class="card-hover">
-        <a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="book-btn whatsapp">Book Now</a>
+        <a href="https://wa.me/918828026140${WA_MSG}" target="_blank" rel="noopener noreferrer" class="book-btn whatsapp">Book Now</a>
         <a href="tel:+918828026140" class="call-btn call">Call</a>
       </div>
     </div>`;

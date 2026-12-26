@@ -17,12 +17,20 @@ document.querySelectorAll(".faq-question").forEach(btn => {
   });
 });
 
-// ========= MEDIA TAG (image or video) =========
+// ========= SAFE URL + MEDIA TAG (image or video) =========
+function safeUrl(u) {
+  const s = String(u || "").trim();
+  if (/^(https?:\/\/|\/)/i.test(s)) return s;
+  if (/^[a-zA-Z0-9._\-/]+(\?[a-zA-Z0-9=&._\-]*)?$/.test(s) && !s.includes("..")) return s;
+  return "";
+}
 function mediaTag(url, alt) {
-  if (/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(url)) {
-    return `<video src="${url}" class="card-media" autoplay loop muted playsinline></video>`;
+  const safe = safeUrl(url);
+  if (!safe) return "";
+  if (/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(safe)) {
+    return `<video src="${esc(safe)}" class="card-media" autoplay loop muted playsinline></video>`;
   }
-  return `<img src="${url}" alt="${alt}" class="card-media">`;
+  return `<img src="${esc(safe)}" alt="${esc(alt)}" class="card-media" loading="lazy" decoding="async">`;
 }
 
 // ========= FETCH + RENDER ALL DATA FROM API =========
@@ -69,7 +77,7 @@ function renderProfiles(profiles) {
         <span>${esc(p.price)}</span>
       </div>
       <div class="card-hover">
-        <a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="book-btn whatsapp">Book Now</a>
+        <a href="https://wa.me/918828026140${WA_MSG}" target="_blank" rel="noopener noreferrer" class="book-btn whatsapp">Book Now</a>
         <a href="tel:+918828026140" class="call-btn call">Call</a>
       </div>
     </div>`;
@@ -93,18 +101,18 @@ function renderPriceTable(packages) {
 
   packages.forEach(p => {
     html += `<tr>
-      <td>${p.category}</td>
-      <td>${p.h2}</td>
-      <td>${p.h6}</td>
-      <td>${p.night}</td>
+      <td>${esc(p.category)}</td>
+      <td>${esc(p.h2)}</td>
+      <td>${esc(p.h6)}</td>
+      <td>${esc(p.night)}</td>
     </tr>`;
   });
 
   html += `<tr>
     <td></td>
-    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
-    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
-    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" class="table-book-btn bookNowBtn">Book Now</a></td>
+    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" rel="noopener noreferrer" class="table-book-btn bookNowBtn">Book Now</a></td>
+    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" rel="noopener noreferrer" class="table-book-btn bookNowBtn">Book Now</a></td>
+    <td><a href="https://wa.me/918828026140${WA_MSG}" target="_blank" rel="noopener noreferrer" class="table-book-btn bookNowBtn">Book Now</a></td>
   </tr></tbody></table></div>`;
 
   container.innerHTML = html;
@@ -114,7 +122,6 @@ function renderPriceTable(packages) {
 function applySettings(settings) {
   const waNum    = settings.mainWa || "918828026140";
   const callNum  = settings.mainCall || "918828026140";
-  const waHref   = `https://wa.me/${waNum}${WA_MSG}`;
   const callHref = `tel:+${callNum.replace(/[\s-]/g, "")}`;
   document.querySelectorAll(".whatsapp, .bookNowBtn, .book-btn").forEach(btn => {
     const cur = btn.getAttribute("href") || "";

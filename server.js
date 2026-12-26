@@ -3,24 +3,85 @@ require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 const express      = require("express");
 const cookieParser = require("cookie-parser");
 const jwt          = require("jsonwebtoken");
+const crypto       = require("crypto");
 const path         = require("path");
 const fs           = require("fs");
 const cors         = require("cors");
 
 const app    = express();
 const PORT   = process.env.PORT || 3000;
-const SECRET = process.env.JWT_SECRET || "fallback-secret-change-me";
+const SECRET = process.env.JWT_SECRET || (() => {
+  console.warn("⚠️  JWT_SECRET env var not set — using ephemeral random secret for this process.");
+  return crypto.randomBytes(32).toString("hex");
+})();
+
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+/* ---------- Helpers: safe URLs, timing-safe comparison, rate limiter ---------- */
+function safeMediaUrl(url) {
+  if (!url) return "";
+  const trimmed = String(url).trim();
+  if (/^(https?:\/\/|\/)/i.test(trimmed)) return trimmed;
+  if (/^[a-zA-Z0-9._\-/]+(\?[a-zA-Z0-9=&._\-]*)?$/.test(trimmed) && !trimmed.includes("..")) return trimmed;
+  return "";
+}
+
+function safeEqual(a, b) {
+  const ha = crypto.createHash("sha256").update(String(a || "")).digest();
+  const hb = crypto.createHash("sha256").update(String(b || "")).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+const _loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 10;
+
+function checkLoginRateLimit(ip) {
+  const now = Date.now();
+  const entry = _loginAttempts.get(ip);
+  if (!entry || now - entry.first > LOGIN_WINDOW_MS) {
+    _loginAttempts.set(ip, { count: 0, first: now });
+    return { allowed: true };
+  }
+  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
+    return { allowed: false, retryAfterSec: Math.ceil((LOGIN_WINDOW_MS - (now - entry.first)) / 1000) };
+  }
+  return { allowed: true };
+}
+
+function recordFailedLogin(ip) {
+  const now = Date.now();
+  const entry = _loginAttempts.get(ip);
+  if (!entry || now - entry.first > LOGIN_WINDOW_MS) {
+    _loginAttempts.set(ip, { count: 1, first: now });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearFailedLogins(ip) {
+  _loginAttempts.delete(ip);
+}
+
+/* Periodically prune expired rate-limit entries to prevent memory growth */
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of _loginAttempts.entries()) {
+    if (now - entry.first > LOGIN_WINDOW_MS) _loginAttempts.delete(ip);
+  }
+}, LOGIN_WINDOW_MS).unref();
 
 /* ---------- file path for persistent data ---------- */
 const DATA_FILE = path.join(__dirname, "data.json");
 
-/* ---------- In-memory caches (invalidated on write) ---------- */
-/* ---------- In-memory caches (invalidated on write) ---------- */
-let _dataCache   = null;
-let _cityTpl     = null;
-let _indexTpl    = null;
-let _sitemapXml  = null;
-const _cityCache = new Map();
+/* ---------- In-memory caches (invalidated on write or month change) ---------- */
+let _dataCache      = null;
+let _cityTpl        = null;
+let _indexTpl       = null;
+let _sitemapXml     = null;
+let _cityCacheMonth = null;
+const _cityCache    = new Map();
 
 function readData() {
   if (!_dataCache) {
@@ -31,7 +92,9 @@ function readData() {
 }
 
 function writeData(obj) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(obj, null, 2), "utf8");
+  const tmpFile = DATA_FILE + ".tmp";
+  fs.writeFileSync(tmpFile, JSON.stringify(obj, null, 2), "utf8");
+  fs.renameSync(tmpFile, DATA_FILE);
   _dataCache = obj;
   _sitemapXml = null;
   _cityCache.clear();
@@ -133,10 +196,12 @@ function escapeHtml(str) {
 }
 
 function renderMediaTag(url, alt) {
-  if (/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(url)) {
-    return `<video src="${escapeHtml(url)}" class="card-media" autoplay loop muted playsinline></video>`;
+  const safe = safeMediaUrl(url);
+  if (!safe) return "";
+  if (/\.(mp4|webm|mov|ogg)(\?.*)?$/i.test(safe)) {
+    return `<video src="${escapeHtml(safe)}" class="card-media" autoplay loop muted playsinline></video>`;
   }
-  return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" class="card-media" loading="lazy">`;
+  return `<img src="${escapeHtml(safe)}" alt="${escapeHtml(alt)}" class="card-media" loading="lazy" decoding="async">`;
 }
 
 function getCityFaqs(cityPretty) {
@@ -167,6 +232,11 @@ function getCityFaqs(cityPretty) {
 /* ---------- Build Full SSR Pre-rendered City HTML ---------- */
 function buildCityHtml(citySlug) {
   const city = citySlug.toLowerCase().trim();
+  const currentMonthYear = new Date().toLocaleString("en-US", { month: "long", year: "numeric" });
+  if (_cityCacheMonth !== currentMonthYear) {
+    _cityCache.clear();
+    _cityCacheMonth = currentMonthYear;
+  }
   if (_cityCache.has(city)) {
     return _cityCache.get(city);
   }
@@ -327,13 +397,12 @@ function buildCityHtml(citySlug) {
     `<meta name="twitter:description" content="${escapeHtml(desc)}">`,
     `<meta name="twitter:image" content="https://aaroti.com/images/i1.jpeg">`,
     `<script type="application/ld+json">${JSON.stringify(schemaGraph)}</script>`,
-    `<script>window.CITY="${city.replace(/"/g, '\\"')}";</script>`
+    `<script>window.CITY=${JSON.stringify(city)};</script>`
   ].join("\n");
 
   html = html.replace("</head>", headInject + "\n</head>");
 
   // 2. Pre-render Hero, Breadcrumbs, Freshness Badge & Trust Banner
-  const currentMonthYear = new Date().toLocaleString("en-US", { month: "long", year: "numeric" });
   const breadcrumbTrailHtml = `
     <nav class="breadcrumb-trail" aria-label="Breadcrumb" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#d4af37;margin-bottom:12px;background:rgba(0,0,0,0.5);padding:5px 14px;border-radius:20px;border:1px solid rgba(212,175,55,0.3);">
       <a href="/" style="color:#eee;text-decoration:none;">Home</a>
@@ -388,7 +457,7 @@ function buildCityHtml(citySlug) {
         <span>${escapeHtml(p.price || "₹2999")}</span>
       </div>
       <div class="card-hover">
-        <a href="https://wa.me/${wa}?text=Hi%2C%20I%20want%20to%20book%20${encodeURIComponent(p.name)}%20in%20${encodeURIComponent(cityPretty)}" target="_blank" class="book-btn whatsapp">Book Now</a>
+        <a href="https://wa.me/${wa}?text=Hi%2C%20I%20want%20to%20book%20${encodeURIComponent(p.name)}%20in%20${encodeURIComponent(cityPretty)}" target="_blank" rel="noopener noreferrer" class="book-btn whatsapp">Book Now</a>
         <a href="tel:+${phone}" class="call-btn call">Call</a>
       </div>
     </div>`).join("\n");
@@ -639,7 +708,7 @@ function buildIndexHtml() {
           <span>${escapeHtml(p.price || "₹2999")}</span>
         </div>
         <div class="card-hover">
-          <a href="https://wa.me/${wa}${waMsg}" target="_blank" class="book-btn whatsapp">Book Now</a>
+          <a href="https://wa.me/${wa}${waMsg}" target="_blank" rel="noopener noreferrer" class="book-btn whatsapp">Book Now</a>
           <a href="tel:+${phone}" class="call-btn call">Call</a>
         </div>
       </div>
@@ -677,8 +746,26 @@ function buildIndexHtml() {
 }
 
 /* ---------- middleware ---------- */
-app.use(cors({ origin: true, credentials: true }));
-app.use(express.json());
+const ALLOWED_ORIGINS = new Set([
+  "https://aaroti.com",
+  "https://www.aaroti.com"
+]);
+app.use(cors({
+  origin: (origin, cb) => {
+    if (!origin || ALLOWED_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return cb(null, true);
+    }
+    return cb(null, false);
+  },
+  credentials: true
+}));
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  next();
+});
+app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 
 /* ---------- Clean 404 helper (prevents soft 404s) ---------- */
@@ -747,8 +834,15 @@ app.get("/", (req, res) => {
   }
 });
 
-/* Serve frontend from /public */
-app.use(express.static(path.join(__dirname, "public")));
+/* Serve frontend from /public with asset caching */
+app.use(express.static(path.join(__dirname, "public"), {
+  maxAge: "7d",
+  setHeaders: (res, filePath) => {
+    if (/\.(html|txt)$/i.test(filePath)) {
+      res.setHeader("Cache-Control", "public, max-age=0");
+    }
+  }
+}));
 
 /* ---------- auth middleware ---------- */
 function requireAuth(req, res, next) {
@@ -777,8 +871,14 @@ app.get("/api/data", (req, res) => {
 
 /* Admin login */
 app.post("/api/login", (req, res) => {
-  const { username, password } = req.body;
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const rl = checkLoginRateLimit(ip);
+  if (!rl.allowed) {
+    res.setHeader("Retry-After", String(rl.retryAfterSec));
+    return res.status(429).json({ error: "Too many login attempts. Please try again later." });
+  }
 
+  const { username, password } = req.body || {};
   const validUser = process.env.ADMIN_USER;
   const validPass = process.env.ADMIN_PASS;
 
@@ -786,7 +886,10 @@ app.post("/api/login", (req, res) => {
     return res.status(500).json({ error: "Server credentials not configured" });
   }
 
-  if (username === validUser && password === validPass) {
+  const userOk = safeEqual(username, validUser);
+  const passOk = safeEqual(password, validPass);
+  if (userOk && passOk) {
+    clearFailedLogins(ip);
     const token = jwt.sign({ role: "admin" }, SECRET, { expiresIn: "12h" });
 
     res.cookie("adminToken", token, {
@@ -799,12 +902,17 @@ app.post("/api/login", (req, res) => {
     return res.json({ ok: true });
   }
 
+  recordFailedLogin(ip);
   res.status(401).json({ error: "Invalid username or password" });
 });
 
 /* Admin logout */
 app.post("/api/logout", (req, res) => {
-  res.clearCookie("adminToken");
+  res.clearCookie("adminToken", {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: req.secure || req.headers["x-forwarded-proto"] === "https"
+  });
   res.json({ ok: true });
 });
 
@@ -817,12 +925,38 @@ app.get("/api/me", requireAuth, (req, res) => {
   res.json({ ok: true, role: "admin" });
 });
 
+/* ---------- Input Sanitizers ---------- */
+function sanitizeProfile(body) {
+  const b = body || {};
+  return {
+    name:  String(b.name || "").trim().slice(0, 80),
+    city:  String(b.city || "").trim().toLowerCase().slice(0, 40),
+    age:   String(b.age || "").trim().slice(0, 10),
+    price: String(b.price || "").trim().slice(0, 30),
+    photo: safeMediaUrl(b.photo).slice(0, 500)
+  };
+}
+
+function sanitizePackage(body) {
+  const b = body || {};
+  return {
+    category: String(b.category || "").trim().slice(0, 80),
+    h2:       String(b.h2 || "").trim().slice(0, 30),
+    h6:       String(b.h6 || "").trim().slice(0, 30),
+    night:    String(b.night || "").trim().slice(0, 30)
+  };
+}
+
 /* ---------- PROFILES ---------- */
 
 /* Add profile */
 app.put("/api/profiles", requireAuth, (req, res) => {
-  const data   = readData();
-  const profile = { ...req.body, id: Date.now() };
+  const fields = sanitizeProfile(req.body);
+  if (!fields.name || !fields.city) {
+    return res.status(400).json({ error: "Name and city are required" });
+  }
+  const data = readData();
+  const profile = { ...fields, id: Date.now() };
   data.profiles.push(profile);
   writeData(data);
   res.json({ ok: true, profile });
@@ -834,7 +968,11 @@ app.put("/api/profiles/:id", requireAuth, (req, res) => {
   const id   = Number(req.params.id);
   const idx  = data.profiles.findIndex(p => p.id === id);
   if (idx === -1) return res.status(404).json({ error: "Not found" });
-  data.profiles[idx] = { ...data.profiles[idx], ...req.body, id };
+  const fields = sanitizeProfile({ ...data.profiles[idx], ...(req.body || {}) });
+  if (!fields.name || !fields.city) {
+    return res.status(400).json({ error: "Name and city are required" });
+  }
+  data.profiles[idx] = { ...fields, id };
   writeData(data);
   res.json({ ok: true, profile: data.profiles[idx] });
 });
@@ -852,8 +990,12 @@ app.delete("/api/profiles/:id", requireAuth, (req, res) => {
 
 /* Add package */
 app.put("/api/packages", requireAuth, (req, res) => {
+  const fields = sanitizePackage(req.body);
+  if (!fields.category) {
+    return res.status(400).json({ error: "Category is required" });
+  }
   const data = readData();
-  const pkg  = { ...req.body, id: Date.now() };
+  const pkg  = { ...fields, id: Date.now() };
   data.packages.push(pkg);
   writeData(data);
   res.json({ ok: true, pkg });
@@ -872,10 +1014,21 @@ app.delete("/api/packages/:id", requireAuth, (req, res) => {
 
 app.put("/api/settings", requireAuth, (req, res) => {
   const data = readData();
-  const s = { ...req.body };
-  if (s.mainWa   && s.mainWa.replace(/\D/g,"").length === 10) s.mainWa   = "91" + s.mainWa.replace(/\D/g,"");
-  if (s.mainCall && s.mainCall.replace(/\D/g,"").length === 10) s.mainCall = "91" + s.mainCall.replace(/\D/g,"");
-  data.settings = { ...data.settings, ...s };
+  const body = req.body || {};
+  const updates = {};
+  if (body.mainWa !== undefined) {
+    let wa = String(body.mainWa).replace(/\D/g, "");
+    if (wa.length === 10) wa = "91" + wa;
+    if (wa.length >= 10 && wa.length <= 15) updates.mainWa = wa;
+    else return res.status(400).json({ error: "Invalid WhatsApp number" });
+  }
+  if (body.mainCall !== undefined) {
+    let call = String(body.mainCall).replace(/\D/g, "");
+    if (call.length === 10) call = "91" + call;
+    if (call.length >= 10 && call.length <= 15) updates.mainCall = call;
+    else return res.status(400).json({ error: "Invalid call number" });
+  }
+  data.settings = { ...data.settings, ...updates };
   writeData(data);
   res.json({ ok: true, settings: getContactSettings() });
 });
@@ -929,22 +1082,29 @@ Sitemap: https://aaroti.com/sitemap.xml
 `);
 });
 
-/* ---------- Ping Search Engines ---------- */
-app.get("/api/ping-sitemap", async (req, res) => {
-  const sitemapUrl = encodeURIComponent("https://aaroti.com/sitemap.xml");
-  const targets = [
-    `https://www.bing.com/ping?sitemap=${sitemapUrl}`
+/* ---------- Ping Search Engines via IndexNow (protected) ---------- */
+app.get("/api/ping-sitemap", requireAuth, async (req, res) => {
+  const host = "aaroti.com";
+  const key = "640b187d0a3bbd8d250839ea92f94185";
+  const urlList = [
+    `https://${host}/`,
+    ...CITIES.map(c => `https://${host}/call-girls-in-${c}`)
   ];
-  const results = [];
-  for (const url of targets) {
-    try {
-      const response = await fetch(url, { headers: { "User-Agent": "AarotiBot/1.0" } });
-      results.push({ url, status: response.status });
-    } catch (e) {
-      results.push({ url, error: e.message });
-    }
+  try {
+    const response = await fetch("https://api.indexnow.org/indexnow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({
+        host,
+        key,
+        keyLocation: `https://${host}/${key}.txt`,
+        urlList
+      })
+    });
+    res.json({ ok: response.ok || response.status === 202, status: response.status, submitted: urlList.length, sitemap: `https://${host}/sitemap.xml` });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e.message });
   }
-  res.json({ ok: true, results, sitemap: "https://aaroti.com/sitemap.xml" });
 });
 
 /* ---------- Catch-all: return real 404 (avoid soft 404 indexing issues) ---------- */
