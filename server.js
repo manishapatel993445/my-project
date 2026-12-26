@@ -602,9 +602,9 @@ function buildCityHtml(citySlug) {
   `;
   html = html.replace(/<section class="cities" id="cities"[^>]*>[\s\S]*?<\/section>/i, `<section class="cities" id="cities">${secCities}</section>`);
 
-  // 9. Pre-render Footer and Floating Buttons
+  // 9. Pre-render Footer and Floating Buttons (preserve per-profile WhatsApp booking text)
   html = html.replace(/<p id="cityFooter">[\s\S]*?<\/p>/i, `<p id="cityFooter">&copy; ${new Date().getFullYear()} Aaroti Escorts — No.1 Call Girl &amp; Escort Service in ${cityPretty}. All rights reserved. 18+ Only.</p>`);
-  html = html.replace(/href="https:\/\/wa\.me\/[0-9]+[^"]*"/g, `href="https://wa.me/${wa}${waMsg}"`);
+  html = html.replace(/href="https:\/\/wa\.me\/[0-9]+(\?[^"]*)?"/g, (_, qs) => `href="https://wa.me/${wa}${qs || waMsg}"`);
   html = html.replace(/href="tel:\+[0-9]+"/g, `href="tel:+${phone}"`);
 
   _cityCache.set(city, html);
@@ -644,7 +644,7 @@ function buildIndexHtml() {
         </div>
       </div>
     `).join("\n");
-    html = html.replace(/<div id="profileGrid">[\s\S]*?<\/div>/i, `<div id="profileGrid">\n${profilesHtml}\n</div>`);
+    html = html.replace(/<div[^>]*id="profileGrid"[^>]*>[\s\S]*?<\/div>/i, `<div class="profile-grid" id="profileGrid">\n${profilesHtml}\n</div>`);
   }
 
   const packages = data.packages || [];
@@ -660,11 +660,18 @@ function buildIndexHtml() {
         <td>${escapeHtml(p.night)}</td>
       </tr>`;
     });
-    pkgHtml += `</tbody></table></div>`;
+    pkgHtml += `<tr>
+      <td></td>
+      <td><a href="https://wa.me/${wa}${waMsg}" target="_blank" rel="noopener noreferrer" class="table-book-btn bookNowBtn">Book Now</a></td>
+      <td><a href="https://wa.me/${wa}${waMsg}" target="_blank" rel="noopener noreferrer" class="table-book-btn bookNowBtn">Book Now</a></td>
+      <td><a href="https://wa.me/${wa}${waMsg}" target="_blank" rel="noopener noreferrer" class="table-book-btn bookNowBtn">Book Now</a></td>
+    </tr></tbody></table></div>`;
     html = html.replace(/<div id="priceTableContainer">[\s\S]*?<\/div>/i, `<div id="priceTableContainer">\n${pkgHtml}\n</div>`);
   }
 
-  html = html.replace(/href="https:\/\/wa\.me\/[0-9]+[^"]*"/g, `href="https://wa.me/${wa}${waMsg}"`);
+  html = html.replace(/<p id="footerText">[\s\S]*?<\/p>/i, `<p id="footerText">&copy; ${new Date().getFullYear()} Aaroti Escorts | No.1 Call Girl &amp; Escort Service</p>`);
+  html = html.replace(/"telephone":\s*"\+?[0-9]*"/g, `"telephone": "+${phone}"`);
+  html = html.replace(/href="https:\/\/wa\.me\/[0-9]+(\?[^"]*)?"/g, (_, qs) => `href="https://wa.me/${wa}${qs || waMsg}"`);
   html = html.replace(/href="tel:\+[0-9]+"/g, `href="tel:+${phone}"`);
   return html;
 }
@@ -674,18 +681,59 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 
-/* ---------- Server-Side SEO for City Pages (backward-compat ?name= query) ---------- */
+/* ---------- Clean 404 helper (prevents soft 404s) ---------- */
+function send404(res) {
+  res.status(404).setHeader("Cache-Control", "no-store");
+  res.send(`<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, follow">
+<title>Page Not Found - Aaroti</title>
+<style>
+  body { margin:0; font-family:Arial,sans-serif; background:#050505; color:#fff; display:flex; align-items:center; justify-content:center; min-height:100vh; text-align:center; padding:24px; }
+  h1 { color:#d4af37; font-size:42px; margin-bottom:12px; }
+  p { color:#ccc; margin-bottom:24px; font-size:16px; }
+  a { display:inline-block; padding:12px 28px; background:#c9a227; color:#000; text-decoration:none; border-radius:30px; font-weight:700; }
+</style>
+</head>
+<body>
+  <div>
+    <h1>404</h1>
+    <p>The page you are looking for does not exist.</p>
+    <a href="/">Go Back Home</a>
+  </div>
+</body>
+</html>`);
+}
+
+/* ---------- Canonical 301 redirect for /index.html ---------- */
+app.get("/index.html", (req, res) => {
+  return res.redirect(301, "/");
+});
+
+/* ---------- Legacy /city.html?name=... -> 301 clean city URL ---------- */
 app.get("/city.html", (req, res) => {
-  const cityName = req.query.name ? req.query.name : "city";
-  try { res.send(buildCityHtml(cityName)); }
-  catch (err) { res.status(500).send("Server Error"); }
+  const raw = String(req.query.name || "").toLowerCase().trim().replace(/\s+/g, "-");
+  if (raw && CITIES.includes(raw)) {
+    return res.redirect(301, `/call-girls-in-${raw}`);
+  }
+  return send404(res);
 });
 
 /* ---------- Clean city URLs e.g. /call-girls-in-bangalore ---------- */
 app.get("/call-girls-in-:city", (req, res) => {
+  const city = String(req.params.city || "").toLowerCase().trim();
+  if (!CITIES.includes(city)) {
+    return send404(res);
+  }
+  if (req.path.length > 1 && req.path.endsWith("/")) {
+    return res.redirect(301, `/call-girls-in-${city}`);
+  }
   try {
     res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=60");
-    res.send(buildCityHtml(req.params.city));
+    res.send(buildCityHtml(city));
   } catch (err) { res.status(500).send("Server Error"); }
 });
 
@@ -744,6 +792,7 @@ app.post("/api/login", (req, res) => {
     res.cookie("adminToken", token, {
       httpOnly: true,
       sameSite: "strict",
+      secure: req.secure || req.headers["x-forwarded-proto"] === "https",
       maxAge: 12 * 60 * 60 * 1000   // 12 hours
     });
 
@@ -840,10 +889,11 @@ app.get("/login", (req, res) => {
 app.get("/sitemap.xml", (req, res) => {
   if (!_sitemapXml) {
     const base    = "https://aaroti.com";
-    const today   = new Date().toISOString().split("T")[0];
+    let lastmod   = new Date().toISOString().split("T")[0];
+    try { lastmod = fs.statSync(DATA_FILE).mtime.toISOString().split("T")[0]; } catch (e) {}
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-    xml += `  <url><loc>${base}/</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>\n`;
-    CITIES.forEach(c => { xml += `  <url><loc>${base}/call-girls-in-${c}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n`; });
+    xml += `  <url><loc>${base}/</loc><lastmod>${lastmod}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>\n`;
+    CITIES.forEach(c => { xml += `  <url><loc>${base}/call-girls-in-${c}</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n`; });
     xml += `</urlset>`;
     _sitemapXml = xml;
   }
@@ -897,9 +947,12 @@ app.get("/api/ping-sitemap", async (req, res) => {
   res.json({ ok: true, results, sitemap: "https://aaroti.com/sitemap.xml" });
 });
 
-/* ---------- Catch-all: serve index.html for SPA-style routing ---------- */
+/* ---------- Catch-all: return real 404 (avoid soft 404 indexing issues) ---------- */
 app.get("*", (req, res) => {
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  if (req.path.startsWith("/api/")) {
+    return res.status(404).json({ error: "Not found" });
+  }
+  return send404(res);
 });
 
 /* ---------- Start ---------- */

@@ -32,7 +32,7 @@
 <header class="header">
   <div class="logo">Aaroti Escorts</div>
   <nav class="nav">
-    <a href="index.html">Home</a>
+    <a href="/">Home</a>
     <a href="#profiles">Profiles</a>
   </nav>
 </header>
@@ -295,13 +295,16 @@ function renderCityProfiles(profiles) {
 }
 
 function applySettings(s) {
-  const waNum   = s.mainWa   || "918828026140";
-  const callNum = s.mainCall || "918828026140";
-  const waHref  = `https://wa.me/${waNum}${WA_MSG}`;
+  const waNum    = s.mainWa   || "918828026140";
+  const callNum  = s.mainCall || "918828026140";
   const callHref = `tel:+${callNum.replace(/[\s-]/g, "")}`;
 
   document.querySelectorAll(".whatsapp, .book-btn, #noProfileWa, #cityFloatWa").forEach(btn => {
-    if (btn) btn.href = waHref;
+    if (!btn) return;
+    const cur = btn.getAttribute("href") || "";
+    const qsIdx = cur.indexOf("?");
+    const qs = qsIdx !== -1 ? cur.slice(qsIdx) : WA_MSG;
+    btn.href = `https://wa.me/${waNum}${qs}`;
   });
   document.querySelectorAll(".call, .call-btn, #cityFloatCall").forEach(btn => {
     if (btn) btn.href = callHref;

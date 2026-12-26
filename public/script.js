@@ -116,7 +116,12 @@ function applySettings(settings) {
   const callNum  = settings.mainCall || "918828026140";
   const waHref   = `https://wa.me/${waNum}${WA_MSG}`;
   const callHref = `tel:+${callNum.replace(/[\s-]/g, "")}`;
-  document.querySelectorAll(".whatsapp, .bookNowBtn, .book-btn").forEach(btn => { btn.href = waHref; });
+  document.querySelectorAll(".whatsapp, .bookNowBtn, .book-btn").forEach(btn => {
+    const cur = btn.getAttribute("href") || "";
+    const qsIdx = cur.indexOf("?");
+    const qs = qsIdx !== -1 ? cur.slice(qsIdx) : WA_MSG;
+    btn.href = `https://wa.me/${waNum}${qs}`;
+  });
   document.querySelectorAll(".call, .call-btn").forEach(btn => { btn.href = callHref; });
 }
 
