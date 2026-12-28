@@ -433,10 +433,22 @@ function buildCityHtml(citySlug) {
   `;
   html = html.replace(/<div id="trust-banner-container"[^>]*>[\s\S]*?<\/div>/i, `<div id="trust-banner-container" style="padding:10px 14px;">${trustBannerHtml}</div>`);
 
-  // 3. Pre-render Profiles Grid
+  // 3. Pre-render Profiles Grid (city-specific first, then remaining non-excluded profiles, deduplicated by photo)
+  const isExcludedUpload = p => /(^|\/)(?:[1-9]|1[0-5])d\.jpe?g(\?|$)/i.test(String(p.photo || ""));
   const allProfiles = data.profiles || [];
   const cityMatches = allProfiles.filter(p => p.city && p.city.toLowerCase() === city);
-  const profilesToRender = cityMatches.length > 0 ? cityMatches : allProfiles;
+  const seenPhotos = new Set();
+  const profilesToRender = [];
+  for (const p of cityMatches) {
+    if (!p.photo || seenPhotos.has(p.photo)) continue;
+    seenPhotos.add(p.photo);
+    profilesToRender.push(p);
+  }
+  for (const p of allProfiles) {
+    if (!p.photo || seenPhotos.has(p.photo) || isExcludedUpload(p)) continue;
+    seenPhotos.add(p.photo);
+    profilesToRender.push(p);
+  }
 
   let profilesHtml = "";
   if (profilesToRender.length === 0) {

@@ -271,8 +271,20 @@ function mediaTag(url, alt) {
 function renderCityProfiles(profiles) {
   const container = document.getElementById("cityProfiles");
   if (!container) return;
+  const isExcludedUpload = p => /(^|\/)(?:[1-9]|1[0-5])d\.jpe?g(\?|$)/i.test(String(p.photo || ""));
   const cityMatch = profiles.filter(p => p.city && p.city.toLowerCase() === _city);
-  const list      = cityMatch.length > 0 ? cityMatch : profiles;
+  const seen = new Set();
+  const list = [];
+  for (const p of cityMatch) {
+    if (!p.photo || seen.has(p.photo)) continue;
+    seen.add(p.photo);
+    list.push(p);
+  }
+  for (const p of profiles) {
+    if (!p.photo || seen.has(p.photo) || isExcludedUpload(p)) continue;
+    seen.add(p.photo);
+    list.push(p);
+  }
 
   if (list.length === 0) {
     container.innerHTML = `
